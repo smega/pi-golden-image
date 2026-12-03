@@ -53,6 +53,20 @@ all live inside the container.
    [PiShrink](https://github.com/Drewsif/PiShrink) (pinned to an exact
    commit in the Dockerfile, MIT licensed, single-file script).
 
+## Adding your own files
+
+A fourth argument, a directory, is copied over the image's root
+filesystem after the strip, paths relative to `/`, modes kept, owned by
+root:
+
+```
+./run.sh raspios-lite-arm64.img raspios-lite-arm64-k3s.img strip-packages.list my-overlay/
+```
+
+E.g. `my-overlay/etc/rancher/k3s/registries.yaml`, so a node is set up for
+k3s's embedded registry mirror before it ever joins. The monthly release
+has no overlay: it stays a generic image.
+
 ## Editing the strip list
 
 `strip-packages.list`: one dpkg package name per line, `#` for comments.

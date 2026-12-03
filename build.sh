@@ -2,15 +2,18 @@
 # Runs inside a privileged container (see Dockerfile + README). Loop-mounts
 # the input Raspberry Pi OS Lite (arm64) image, chroots into it with
 # qemu-aarch64-static, removes the packages listed in strip-packages.list,
-# cleans up, then shrinks the result with PiShrink.
+# cleans up, copies an optional overlay directory over the root
+# filesystem, then shrinks the result with PiShrink.
 set -euo pipefail
 
-INPUT_IMG="${1:?Usage: build.sh <input.img> <output.img> [strip-list]}"
-OUTPUT_IMG="${2:?Usage: build.sh <input.img> <output.img> [strip-list]}"
+INPUT_IMG="${1:?Usage: build.sh <input.img> <output.img> [strip-list] [overlay-dir]}"
+OUTPUT_IMG="${2:?Usage: build.sh <input.img> <output.img> [strip-list] [overlay-dir]}"
 STRIP_LIST="${3:-/work/strip-packages.list}"
+OVERLAY_DIR="${4:-}"
 
 [ -f "$INPUT_IMG" ] || { echo "No such file: $INPUT_IMG" >&2; exit 1; }
 [ -f "$STRIP_LIST" ] || { echo "No such file: $STRIP_LIST" >&2; exit 1; }
+[ -z "$OVERLAY_DIR" ] || [ -d "$OVERLAY_DIR" ] || { echo "No such directory: $OVERLAY_DIR" >&2; exit 1; }
 
 WORK_IMG="$(dirname "$OUTPUT_IMG")/.work-$(basename "$OUTPUT_IMG")"
 MNT="$(mktemp -d)"
@@ -153,6 +156,15 @@ rm -f "$MNT/usr/bin/qemu-aarch64-static"
 find "$MNT/var/log" -type f -exec truncate -s 0 {} \;
 rm -rf "$MNT/var/cache/apt/archives/"*.deb
 rm -f "$MNT/root/.bash_history"
+
+# Files of your own, copied over the root filesystem as they are ( paths
+# relative to /, modes kept, owned by root ): e.g. a node's config that
+# has to be there before its first boot.
+if [ -n "$OVERLAY_DIR" ]; then
+  log "Copying the overlay over /"
+  (cd "$OVERLAY_DIR" && find . -type f | sed 's#^\./#  /#')
+  cp -a --no-preserve=ownership "$OVERLAY_DIR/." "$MNT/"
+fi
 
 umount "$MNT/dev/pts"
 umount "$MNT/dev"
